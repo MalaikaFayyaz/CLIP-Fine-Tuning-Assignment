@@ -1,0 +1,198 @@
+<html><head><meta charset='utf-8'><style>body{font-family:Arial;max-width:900px;margin:auto}table{border-collapse:collapse}td,th{border:1px solid #999;padding:4px 8px}img{max-width:100%}</style></head><body><h1>CLIP Fine-Tuning: Full Fine-Tuning vs LoRA on Flickr8k</h1>
+<h2>1. Introduction</h2>
+<p>This report evaluates pretrained CLIP ViT-B/32 on image text retrieval and fine-tunes it with a manually implemented symmetric contrastive loss using two strategies: full fine-tuning of all weights and LoRA adapters on the attention query and value projections of both encoders.</p>
+<h2>2. CLIP and contrastive learning</h2>
+<p>CLIP has an image encoder (Vision Transformer) and a text encoder (Transformer). Each output is projected to a shared 512 dimensional space and L2 normalised, so the dot product is cosine similarity. Ranking several captions for one image means sorting them by this similarity.</p>
+<p>For a batch of N aligned pairs the scaled similarity matrix S = I T^T / tau has positives on its diagonal and in batch negatives elsewhere. The loss averages a row wise cross entropy (image to text) and a column wise cross entropy (text to image) with targets 0..N-1. Minimising it raises positive similarities and lowers negative ones, with the strongest push on hard negatives. Misaligned rows would make the targets wrong and the model would learn noise.</p>
+<h2>3. Dataset and preprocessing</h2>
+<p>Flickr8k was loaded from Google Drive. Each image has five captions; one caption per image was sampled with seed 42 after sorting, giving a reproducible pair table. Splits are 70/15/15 and image disjoint (verified by assertion). Only the training split was subsampled. Images and text were processed with the official CLIPProcessor (resize, centre crop to 224, CLIP mean/std normalisation, tokenisation with padding and truncation to 77 tokens).</p>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Model</td>
+<td>openai/clip-vit-base-patch32</td>
+</tr>
+<tr>
+<td>Dataset</td>
+<td>Flickr8k (one caption per image, seed 42)</td>
+</tr>
+<tr>
+<td>Pairs after cleaning</td>
+<td>1453</td>
+</tr>
+<tr>
+<td>Train / Val / Test</td>
+<td>1000 / 218 / 218</td>
+</tr>
+<tr>
+<td>Batch size</td>
+<td>16</td>
+</tr>
+<tr>
+<td>Epochs</td>
+<td>3</td>
+</tr>
+<tr>
+<td>LR full / LoRA</td>
+<td>1e-05 / 0.0001</td>
+</tr>
+<tr>
+<td>Weight decay</td>
+<td>0.01</td>
+</tr>
+<tr>
+<td>Temperature</td>
+<td>0.07</td>
+</tr>
+<tr>
+<td>LoRA</td>
+<td>r=8, alpha=16, dropout=0.1, targets q_proj and v_proj (both branches)</td>
+</tr>
+<tr>
+<td>GPU</td>
+<td>Tesla T4</td>
+</tr>
+<tr>
+<td>Versions</td>
+<td>torch 2.14.1+cu130, transformers 5.22.1, peft 0.21.2</td>
+</tr>
+</tbody>
+</table>
+<h2>4. Methods</h2>
+<p><strong>Manual loss.</strong> Features from get_image_features / get_text_features, L2 normalisation, logits = I T^T / 0.07, labels = arange(N), loss = (CE(logits) + CE(logits^T)) / 2. Checked against an explicit log-softmax implementation. CLIP's built-in loss was not used.</p>
+<p><strong>Full fine-tuning.</strong> All parameters trainable, AdamW, gradient clipping at 1.0.</p>
+<p><strong>LoRA.</strong> PEFT LoRA on q_proj and v_proj in all 24 attention blocks (12 vision, 12 text). The code asserts that trainable LoRA tensors exist in both branches, that no base weight is trainable and that a probed base weight is unchanged after training. Both methods used the same pairs, splits, batch order, batch size, epochs and loss.</p>
+<h2>5. Results (held-out test set)</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Metric</th>
+<th style="text-align: left;">Original CLIP</th>
+<th style="text-align: left;">Full Fine-Tuning</th>
+<th style="text-align: left;">LoRA</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Training loss (final epoch)</td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;">0.0335</td>
+<td style="text-align: left;">0.2063</td>
+</tr>
+<tr>
+<td style="text-align: left;">Validation loss (final epoch)</td>
+<td style="text-align: left;">1.1877</td>
+<td style="text-align: left;">0.1825</td>
+<td style="text-align: left;">0.2179</td>
+</tr>
+<tr>
+<td style="text-align: left;">Test loss</td>
+<td style="text-align: left;">1.1936</td>
+<td style="text-align: left;">0.1842</td>
+<td style="text-align: left;">0.1985</td>
+</tr>
+<tr>
+<td style="text-align: left;">Image-to-text R@1 (%)</td>
+<td style="text-align: left;">70.64</td>
+<td style="text-align: left;">70.18</td>
+<td style="text-align: left;">81.65</td>
+</tr>
+<tr>
+<td style="text-align: left;">Image-to-text R@5 (%)</td>
+<td style="text-align: left;">94.50</td>
+<td style="text-align: left;">94.04</td>
+<td style="text-align: left;">97.71</td>
+</tr>
+<tr>
+<td style="text-align: left;">Image-to-text R@10 (%)</td>
+<td style="text-align: left;">99.08</td>
+<td style="text-align: left;">97.71</td>
+<td style="text-align: left;">99.08</td>
+</tr>
+<tr>
+<td style="text-align: left;">Text-to-image R@1 (%)</td>
+<td style="text-align: left;">67.43</td>
+<td style="text-align: left;">72.02</td>
+<td style="text-align: left;">80.28</td>
+</tr>
+<tr>
+<td style="text-align: left;">Text-to-image R@5 (%)</td>
+<td style="text-align: left;">93.58</td>
+<td style="text-align: left;">94.95</td>
+<td style="text-align: left;">97.25</td>
+</tr>
+<tr>
+<td style="text-align: left;">Text-to-image R@10 (%)</td>
+<td style="text-align: left;">96.33</td>
+<td style="text-align: left;">97.71</td>
+<td style="text-align: left;">98.62</td>
+</tr>
+<tr>
+<td style="text-align: left;">Total parameters</td>
+<td style="text-align: left;">151,277,313</td>
+<td style="text-align: left;">151,277,313</td>
+<td style="text-align: left;">151,768,833</td>
+</tr>
+<tr>
+<td style="text-align: left;">Trainable parameters</td>
+<td style="text-align: left;">0</td>
+<td style="text-align: left;">151,277,313</td>
+<td style="text-align: left;">491,520</td>
+</tr>
+<tr>
+<td style="text-align: left;">Trainable percentage (%)</td>
+<td style="text-align: left;">0</td>
+<td style="text-align: left;">100.00</td>
+<td style="text-align: left;">0.3239</td>
+</tr>
+<tr>
+<td style="text-align: left;">Training time (seconds)</td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;">65.4</td>
+<td style="text-align: left;">74.5</td>
+</tr>
+<tr>
+<td style="text-align: left;">Peak GPU memory in training (GB)</td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;">3.67</td>
+<td style="text-align: left;">3.16</td>
+</tr>
+<tr>
+<td style="text-align: left;">Checkpoint size (MB)</td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;">580.6</td>
+<td style="text-align: left;">5.37</td>
+</tr>
+</tbody>
+</table>
+<p><img alt="Training loss" src="../results/plots/train_loss_comparison.png" /></p>
+<p><img alt="Validation loss" src="../results/plots/val_loss_comparison.png" /></p>
+<p><img alt="Retrieval" src="../results/plots/retrieval_comparison.png" /></p>
+<p><img alt="Resources" src="../results/plots/resources_comparison.png" /></p>
+<h2>6. Observations from the measured results</h2>
+<ul>
+<li>Image-to-text R@1: baseline 70.64%, full FT 70.18% (-0.46 pts), LoRA 81.65% (+11.01 pts).</li>
+<li>Image-to-text R@5: baseline 94.50%, full FT 94.04% (-0.46 pts), LoRA 97.71% (+3.21 pts).</li>
+<li>Text-to-image R@1: baseline 67.43%, full FT 72.02% (+4.59 pts), LoRA 80.28% (+12.84 pts).</li>
+<li>Text-to-image R@5: baseline 93.58%, full FT 94.95% (+1.38 pts), LoRA 97.25% (+3.67 pts).</li>
+<li>Best mean recall over the four metrics: LoRA.</li>
+<li>Test loss: baseline 1.1936, full FT 0.1842, LoRA 0.1985.</li>
+<li>LoRA trains 491,520 parameters versus 151,277,313 for full FT, 308x fewer (0.324% of the model).</li>
+<li>Checkpoint: 5.37 MB for LoRA versus 580.6 MB for full FT (108x smaller).</li>
+<li>Training time: full FT 65 s, LoRA 75 s (-13.9% saving for LoRA).</li>
+<li>Peak training GPU memory: full FT 3.67 GB, LoRA 3.16 GB.</li>
+<li>Full FT: final train/val gap +0.1490; validation loss not decreasing across epochs.</li>
+<li>LoRA: final train/val gap +0.0115; validation loss decreasing across epochs.</li>
+</ul>
+<h2>7. Discussion</h2>
+<p>Full fine-tuning updates every weight and can adapt most strongly but risks overfitting a 1,000 pair subset. LoRA restricts the update to a low rank subspace, which regularises training and preserves pretrained knowledge, while training a tiny fraction of the parameters and producing a checkpoint that is orders of magnitude smaller. Time and memory savings are smaller than the parameter ratio because the full network still runs forward and backward; LoRA mainly removes the optimizer state and weight gradients of the frozen weights.</p>
+<h2>8. Limitations and future work</h2>
+<p>Single seed, three epochs, small training subset, batch size 16 (few in batch negatives) and the one caption test protocol. Future work: full training split, multiple seeds, larger batches, a learnable temperature, LoRA on k_proj, out_proj and MLP layers and the standard five caption evaluation.</p>
+<h2>9. Reproducibility</h2>
+<p>Seed 42 for Python, NumPy and PyTorch; seeded DataLoader generator recreated for each run; selected pairs and splits saved as CSV in results/. Checkpoints: (add Google Drive share link here).</p></body></html>
