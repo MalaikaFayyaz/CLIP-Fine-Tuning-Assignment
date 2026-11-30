@@ -39,7 +39,7 @@ Model `openai/clip-vit-base-patch32`, batch size 16, 3 epochs, AdamW (lr 1e-05 f
 
 ## Checkpoints
 
-Checkpoints are stored on Google Drive (too large for GitHub): ADD_SHARE_LINK_HERE
+Checkpoints are stored on Google Drive (too large for GitHub): [checkpoints](https://drive.google.com/drive/folders/1vmCss9YR3fMbh-XmQulT8W7XsmP3X4N1?usp=drive_link)
 
 * `checkpoints/full_finetuned/`: full fine-tuned CLIP (`CLIPModel.from_pretrained`)
 * `checkpoints/clip_lora/`: LoRA adapter (`PeftModel.from_pretrained(CLIPModel.from_pretrained(base), path)`)
