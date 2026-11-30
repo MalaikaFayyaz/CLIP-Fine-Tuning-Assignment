@@ -1,0 +1,12 @@
+Image-to-text R@1: baseline 70.64%, full FT 70.18% (-0.46 pts), LoRA 81.65% (+11.01 pts).
+Image-to-text R@5: baseline 94.50%, full FT 94.04% (-0.46 pts), LoRA 97.71% (+3.21 pts).
+Text-to-image R@1: baseline 67.43%, full FT 72.02% (+4.59 pts), LoRA 80.28% (+12.84 pts).
+Text-to-image R@5: baseline 93.58%, full FT 94.95% (+1.38 pts), LoRA 97.25% (+3.67 pts).
+Best mean recall over the four metrics: LoRA.
+Test loss: baseline 1.1936, full FT 0.1842, LoRA 0.1985.
+LoRA trains 491,520 parameters versus 151,277,313 for full FT, 308x fewer (0.324% of the model).
+Checkpoint: 5.37 MB for LoRA versus 580.6 MB for full FT (108x smaller).
+Training time: full FT 65 s, LoRA 75 s (-13.9% saving for LoRA).
+Peak training GPU memory: full FT 3.67 GB, LoRA 3.16 GB.
+Full FT: final train/val gap +0.1490; validation loss not decreasing across epochs.
+LoRA: final train/val gap +0.0115; validation loss decreasing across epochs.
